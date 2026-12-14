@@ -6,6 +6,18 @@ from urllib.parse import urlsplit, parse_qs
 TZ=ZoneInfo('Asia/Singapore')
 DAYS=[('Swim — Threshold','swim','400 easy + 4x100 drill/build + 5x300 steady-hard (20s rest) + 4x100 pull + 100 easy = 2800m'),('Gym A — Upper body','gym','Lat pulldown 3x6-10; chest-supported row 3x8-12; incline press 3x8-12; lateral raise 3x12-15; dead bug 3x10/side; prescribed knee rehab'),('Recovery','rest','Rest, mobility and prescribed knee rehab'),('Swim — Speed','swim','400 easy + 8x50 drills/build + 12x50 fast (30-45s rest) + 8x100 controlled + 200 easy = 2400m'),('Gym B — Upper body + core','gym','Cable row 3x10-12; seated neutral-grip shoulder press 3x8-10; chest press 3x8-12; reverse fly 3x12-15; Pallof press 3x12/side; prescribed knee rehab'),('Swim — Aerobic','swim','400 easy + 3x800 steady (30s rest) + 200 easy = 3000m'),('Recovery / optional easy movement','rest','Rest; no hard running, cycling or leg sessions during restriction period')]
 
+
+GYM_C=('Gym C — Back, shoulders & biceps','gym','Neutral-grip pull-ups (assisted if needed) 3x6-10; single-arm cable row 3x10-12/side; straight-arm pulldown 3x12-15; cable lateral raise 3x12-15/side; incline dumbbell curl 3x10-12; hollow hold 3x20-40s; prescribed knee rehab')
+GYM_D=('Gym D — Chest, triceps & shoulder stability','gym','Flat dumbbell bench press 3x8-12; pec deck fly 3x12-15; chest-supported dumbbell row 3x10-12; face pull 3x12-15; rope triceps pushdown 3x10-15; reverse crunch 3x12-15; prescribed knee rehab')
+
+def gym_rotation(date):
+    # First new rotation week is Dec 14, 2026; historical plans remain unchanged.
+    anchor=datetime.date(2026,12,14)
+    if date<anchor or date.weekday() not in (1,4):return DAYS[date.weekday()]
+    alternate=((date-anchor).days//7)%2==0
+    if alternate:return GYM_C if date.weekday()==1 else GYM_D
+    return DAYS[date.weekday()]
+
 def env(k): return os.environ.get(k,'')
 def req(url, payload=None, headers=None, method=None):
     data=json.dumps(payload).encode() if payload is not None else None
@@ -802,13 +814,13 @@ def workout_override(chat,date):
     return rows[0] if rows else None
 
 def change_workout(chat,parts,reason=''):
-    if len(parts)<2:return 'Usage: /change gym a | /change gym b | /change swim | /change rest | /change reset'
+    if len(parts)<2:return 'Usage: /change gym a | /change gym b | /change gym c | /change gym d | /change swim | /change rest | /change reset'
     choice=' '.join(parts[1:]).strip().lower()
     if choice=='reset':
         db('workout_overrides','DELETE',query='?chat_id=eq.'+qchat(chat)+'&workout_date=eq.'+today().isoformat())
         return 'Today’s override cleared. /coach shows the original plan.'
-    options={'gym a':DAYS[1],'gym b':DAYS[4],'swim':DAYS[5],'rest':DAYS[2]}
-    if choice not in options:return 'Choose /change gym a, /change gym b, /change swim, /change rest or /change reset.'
+    options={'gym a':DAYS[1],'gym b':DAYS[4],'gym c':GYM_C,'gym d':GYM_D,'swim':DAYS[5],'rest':DAYS[2]}
+    if choice not in options:return 'Choose /change gym a, /change gym b, /change gym c, /change gym d, /change swim, /change rest or /change reset.'
     name,kind,details=options[choice]
     db('workout_overrides','POST',{'chat_id':str(chat),'workout_date':today().isoformat(),'kind':kind,'name':name,'details':details,'reason':reason[:300]},'?on_conflict=chat_id,workout_date')
     return 'Today changed to '+name+'. Original schedule retained. Use /coach for the updated recommendation or /change reset to undo. This does not automatically reschedule a missed swim.'
@@ -843,7 +855,7 @@ def today(): return datetime.datetime.now(TZ).date()
 def plan(date):
     start=datetime.date.fromisoformat(env('PROGRAM_START_DATE') or '2026-11-16')
     week=max(1,(date-start).days//7+1)
-    name,kind,details=DAYS[date.weekday()]
+    name,kind,details=gym_rotation(date)
     if week<=3:
         restriction='Knee protection: avoid hard runs, rides and heavy leg work. Stop/scale back if symptoms increase or persist next day.'
     else:
@@ -933,7 +945,7 @@ def daily_coach(date):
 def handle(text,chat_id):
     text=(text or '').strip(); parts=text.split(); cmd=parts[0].split('@')[0].lower() if parts else ''
     if cmd in ('/start','/help'):
-        return 'Athlete OS 🦄\n/today — prescribed workout\n/plan — weekly schedule\n/progress — this week\n/weight 74.8 — log weight\n/knee 0 — pain score 0–10\n/done swim 2800 — log completed swim\n/done gym — log completed gym\n/sync — import Strava workouts\n/swims — analyze recent swim sets\n/swimdetail — latest swim laps, pace and HR\n/swimstreams — check Strava stream resolution\n/swimanalysis — Garmin FIT swim metrics (Strava fallback)\n/swimtrends — Garmin efficiency and pacing trends\n/swimprogress — 90-day 50m freestyle progression\n/swimcontext — Garmin swims interpreted with Strava workout notes\n/swimnotesaudit — check missing Strava descriptions\n/garminbackfill — import 90 days of Garmin swims (repeat to continue)\n/garminbackfillstatus — show backfill progress\n/change gym a | gym b | swim | rest | reset — override today\n/coach — adaptive recommendation + progress bars\n/connect — authorize Strava\n/checkin fatigue 3 sleep 7 knee 1 achilles 0 — recovery\n/waist 82 — waist in cm\n/trend — weight and waist trend\n/compare — planned vs actual\n/dashboard — weekly PNG\n/runstatus — return-to-run status\n/clearance yes — record clinician clearance\n/clearance no — revoke clearance\n/help — commands'
+        return 'Athlete OS 🦄\n/today — prescribed workout\n/plan — weekly schedule\n/progress — this week\n/weight 74.8 — log weight\n/knee 0 — pain score 0–10\n/done swim 2800 — log completed swim\n/done gym — log completed gym\n/sync — import Strava workouts\n/swims — analyze recent swim sets\n/swimdetail — latest swim laps, pace and HR\n/swimstreams — check Strava stream resolution\n/swimanalysis — Garmin FIT swim metrics (Strava fallback)\n/swimtrends — Garmin efficiency and pacing trends\n/swimprogress — 90-day 50m freestyle progression\n/swimcontext — Garmin swims interpreted with Strava workout notes\n/swimnotesaudit — check missing Strava descriptions\n/garminbackfill — import 90 days of Garmin swims (repeat to continue)\n/garminbackfillstatus — show backfill progress\n/change gym a | gym b | gym c | gym d | swim | rest | reset — override today\n/coach — adaptive recommendation + progress bars\n/connect — authorize Strava\n/checkin fatigue 3 sleep 7 knee 1 achilles 0 — recovery\n/waist 82 — waist in cm\n/trend — weight and waist trend\n/compare — planned vs actual\n/dashboard — weekly PNG\n/runstatus — return-to-run status\n/clearance yes — record clinician clearance\n/clearance no — revoke clearance\n/help — commands'
     extra=handle_v4(text,chat_id,cmd,parts)
     if extra is not None:return extra
     if cmd=='/today': return coach_message(today())
